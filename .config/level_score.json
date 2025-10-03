@@ -1,0 +1,63 @@
+{
+    "latest_level": "level_1",
+    "level_1": {
+        "High Score": {
+            "time": "2024-12-16 15:16:16",
+            "is_first_star": true,
+            "is_second_star": true,
+            "is_third_star": true,
+            "score": 642,
+            "missed": 2,
+            "perfect": 45
+        },
+        "Latest Attempt": {
+            "time": "2025-01-01 00:18:02",
+            "is_first_star": true,
+            "is_second_star": true,
+            "is_third_star": true,
+            "score": 642,
+            "missed": 0,
+            "perfect": 46
+        }
+    },
+    "level_2": {
+        "High Score": {
+            "time": "2024-12-31 10:13:25",
+            "is_first_star": true,
+            "is_second_star": true,
+            "is_third_star": true,
+            "score": 2177,
+            "missed": 0,
+            "perfect": 94
+        },
+        "Latest Attempt": {
+            "time": "2024-12-31 13:48:46",
+            "is_first_star": true,
+            "is_second_star": true,
+            "is_third_star": true,
+            "score": 2076,
+            "missed": 27,
+            "perfect": 86
+        }
+    },
+    "level_3": {
+        "High Score": {
+            "time": "2024-12-16 15:18:00",
+            "is_first_star": true,
+            "is_second_star": true,
+            "is_third_star": true,
+            "score": 729,
+            "missed": 34,
+            "perfect": 34
+        },
+        "Latest Attempt": {
+            "time": "2024-12-20 09:04:36",
+            "is_first_star": true,
+            "is_second_star": true,
+            "is_third_star": false,
+            "score": 620,
+            "missed": 32,
+            "perfect": 27
+        }
+    }
+}

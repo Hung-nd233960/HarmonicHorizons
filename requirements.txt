@@ -1,0 +1,6 @@
+pygame-ce==2.
+numpy==1.21.2
+matplotlib==3.4.3
+sounddevice==0.4.4
+mediapipe==0.8.9.1
+opencv-python==4.5.3.56
