@@ -1,15 +1,27 @@
+# harmonic_horizons/system/beatmap/extended_beatmap.py
+# pylint: disable=missing-module-docstring
 from dataclasses import dataclass, field
 from typing import Tuple
 import logging
+from harmonic_horizons.system.beatmap.vertices import (
+    ExtendedVertex,
+    VertexClassification,
+)
 from harmonic_horizons.system.exceptions import (
     InvalidBeatmapError,
 )
+from harmonic_horizons.system.beatmap.basic_beatmap import (
+    BasicBeatmap,
+)
 from harmonic_horizons.system.beatmap.intermediate_beatmap import (
-    ExtendedVertex,
-    VertexClassification,
     IntermediateBeatMap,
 )
-from harmonic_horizons.system.beatmap.beat_system import altitude_at
+from harmonic_horizons.system.beatmap.beat_system import (
+    altitude_at,
+    AltitudeMode,
+    BeatType,
+)
+
 
 # Configure logger for this module
 logger = logging.getLogger(__name__)
@@ -25,7 +37,7 @@ ALLOWED_EXTENDED_TRANSITIONS = {
 
 
 @dataclass(frozen=True)
-class ExtendedBeatMap:
+class ExtendedBeatMap(BasicBeatmap[ExtendedVertex]):
     """A collection of vertices defining an extended beatmap.
     Attributes:
         vertices (Tuple[ExtendedVertex, ...]): A tuple of vertex instances.
@@ -40,7 +52,7 @@ class ExtendedBeatMap:
     validate: bool = field(default=False, compare=False)
 
     def __post_init__(self) -> None:
-        logger.info("Initializing ExtendedBeatMap with %d vertices", len(self.vertices))
+        logger.info("Initializing ExtendedBeatMap with %d vertices", len(self))
 
         sorted_vertices = tuple(sorted(self.vertices, key=lambda v: v.beat_index))
         logger.debug(
@@ -69,7 +81,7 @@ class ExtendedBeatMap:
             logger.warning("Beatmap validation skipped")
 
         logger.info(
-            "ExtendedBeatMap initialized successfully with length %d", self.length
+            "ExtendedBeatMap initialized successfully with length %d", len(self)
         )
 
     def validator(self) -> None:
@@ -105,11 +117,6 @@ class ExtendedBeatMap:
                 )
 
         logger.debug("All extended beatmap validation checks passed")
-
-    @property
-    def length(self) -> int:
-        """Returns the length of the beatmap in beats."""
-        return len(self.beat_indices)
 
 
 def extend_beatmap(intermediate_map: "IntermediateBeatMap") -> "ExtendedBeatMap":
@@ -152,23 +159,33 @@ def extend_beatmap(intermediate_map: "IntermediateBeatMap") -> "ExtendedBeatMap"
 
         for b in beat_range:
             if (
-                vertex.classification
-                in [VertexClassification.START, VertexClassification.EXIT]
+                vertex.classification == VertexClassification.START
                 and next_vertex.classification == VertexClassification.ENTRY
+            ) or (
+                vertex.classification == VertexClassification.EXIT
+                and next_vertex.classification
+                in [VertexClassification.END, VertexClassification.ENTRY]
             ):
                 classification = VertexClassification.FLAT
                 altitude = vertex.altitude
                 logger.debug(
-                    "Adding FLAT vertex at beat %d with altitude %s (START/EXIT -> ENTRY transition)",
+                    "Adding FLAT vertex at beat %d with altitude %s (%s -> %s transition)",
                     b,
                     altitude,
+                    vertex.classification.value,
+                    next_vertex.classification.value,
                 )
             elif (
                 vertex.classification == VertexClassification.ENTRY
                 and next_vertex.classification == VertexClassification.EXIT
             ):
                 classification = VertexClassification.MID
-                altitude = altitude_at(beatmap=intermediate_map, beat=b)
+                altitude = altitude_at(
+                    beatmap=intermediate_map,
+                    beat=b,
+                    mode=AltitudeMode.EXTRAPOLATE,
+                    beat_type=BeatType.INT_BEAT,
+                )
                 logger.debug(
                     "Adding MID vertex at beat %d with calculated altitude %s (ENTRY -> EXIT transition)",
                     b,
@@ -181,7 +198,7 @@ def extend_beatmap(intermediate_map: "IntermediateBeatMap") -> "ExtendedBeatMap"
                     vertex.classification.value,
                     next_vertex.classification.value,
                 )
-                continue  # other transitions not handled
+                continue
 
             vertices.append(
                 ExtendedVertex(
@@ -200,7 +217,7 @@ def extend_beatmap(intermediate_map: "IntermediateBeatMap") -> "ExtendedBeatMap"
 
     logger.info(
         "Extended beatmap creation completed: %d original vertices + %d intermediate beats = %d total vertices",
-        len(intermediate_map.vertices),
+        len(intermediate_map),
         intermediate_beats_added,
         len(vertices),
     )

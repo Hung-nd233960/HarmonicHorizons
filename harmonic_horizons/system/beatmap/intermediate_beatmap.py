@@ -1,27 +1,22 @@
+# harmonic_horizons/system/beatmap/intermediate_beatmap.py
+# pylint: disable=missing-module-docstring
 from dataclasses import dataclass, field
 from typing import Tuple
-from enum import Enum
 import logging
 from harmonic_horizons.system.exceptions import (
-    InvalidAltitudeError,
-    InvalidBeatIndexError,
     InvalidBeatmapError,
 )
-from harmonic_horizons.system.beatmap.initial_beatmap import CompressedBeatMap
+from harmonic_horizons.system.beatmap.basic_beatmap import (
+    BasicBeatmap,
+)
+from harmonic_horizons.system.beatmap.compressed_beatmap import CompressedBeatMap
+from harmonic_horizons.system.beatmap.vertices import (
+    ExtendedVertex,
+    VertexClassification,
+)
 
 # Configure logger for this module
 logger = logging.getLogger(__name__)
-
-
-class VertexClassification(Enum):
-    """Enumeration of possible beat classifications."""
-
-    START = "start"
-    END = "end"
-    ENTRY = "entry"
-    EXIT = "exit"
-    FLAT = "flat"
-    MID = "mid"
 
 
 ALLOWED_INTERMEDIATE_TRANSITIONS = {
@@ -35,61 +30,25 @@ ALLOWED_INTERMEDIATE_TRANSITIONS = {
 }
 
 
-@dataclass
-class ExtendedVertex:
-    """
-    A single beat vertex, defining one point in the beatmap.
-    Attributes:
-        beat_index (int): The beat index of the vertex (>=0).
-        altitude (float): The normalized altitude, between 0.0 and 1.0.
-        classification (BeatClassification): The classification of the beat.
-    """
-
-    beat_index: int
-    altitude: float
-    classification: VertexClassification
-
-    def __post_init__(self) -> None:
-        logger.debug(
-            "Creating ExtendedVertex: beat_index=%s, altitude=%s, classification=%s",
-            self.beat_index,
-            self.altitude,
-            self.classification,
-        )
-
-        if not 0.0 <= self.altitude <= 1.0:
-            logger.error(
-                "Invalid altitude %s for beat index %s", self.altitude, self.beat_index
-            )
-            raise InvalidAltitudeError("Altitude must be between 0.0 and 1.0.")
-        if self.beat_index < 0:
-            logger.error("Invalid beat index %s", self.beat_index)
-            raise InvalidBeatIndexError("Beat index must be non-negative.")
-
-        logger.debug("ExtendedVertex created successfully: %s", self)
-
-
 @dataclass(frozen=True)
-class IntermediateBeatMap:
+class IntermediateBeatMap(BasicBeatmap[ExtendedVertex]):
     """A collection of vertices defining an intermediate beatmap.
     Attributes:
         vertices (Tuple[ExtendedVertex, ...]): A tuple of vertex instances.
+        beat_indices (Tuple[int, ...]): A tuple of beat indices extracted from vertices.
+        altitudes (Tuple[float, ...]): A tuple of altitudes extracted from vertices.
+        classifications (Tuple[VertexClassification, ...]): A tuple of vertex classifications.
         validate (bool): Whether to validate the beatmap upon initialization.
     WARNING: The vertices here are turning points only and initial/final vertices.
     """
 
-    vertices: Tuple["ExtendedVertex", ...]
-    beat_indices: Tuple[int, ...] = field(init=False)
-    altitudes: Tuple[float, ...] = field(init=False)
     classifications: Tuple[VertexClassification, ...] = field(init=False)
     validate: bool = field(default=True, compare=False)
 
     def __post_init__(self) -> None:
-        logger.info(
-            "Initializing IntermediateBeatMap with %d vertices", len(self.vertices)
-        )
+        logger.info("Initializing IntermediateBeatMap with %d vertices", len(self))
 
-        sorted_vertices = tuple(sorted(self.vertices, key=lambda v: v.beat_index))
+        sorted_vertices = tuple(sorted(self, key=lambda v: v.beat_index))
         logger.debug(
             "Vertices sorted by beat index: %s", [v.beat_index for v in sorted_vertices]
         )
@@ -116,7 +75,7 @@ class IntermediateBeatMap:
             logger.warning("Beatmap validation skipped")
 
         logger.info(
-            "IntermediateBeatMap initialized successfully with length %d", self.length
+            "IntermediateBeatMap initialized successfully with length %d", len(self)
         )
 
     def validator(self) -> None:
@@ -179,11 +138,6 @@ class IntermediateBeatMap:
 
         logger.debug("All validation checks passed")
 
-    @property
-    def length(self) -> int:
-        """Returns the length of the beatmap in beats."""
-        return len(self.beat_indices)
-
 
 def compressed_to_intermediate_beatmap(
     compressed_beatmap: CompressedBeatMap,
@@ -196,15 +150,15 @@ def compressed_to_intermediate_beatmap(
     """
     logger.info(
         "Converting CompressedBeatMap to IntermediateBeatMap with %d vertices",
-        len(compressed_beatmap.vertices),
+        len(compressed_beatmap),
     )
 
     vertices = []
-    n = len(compressed_beatmap.vertices)
+    n = len(compressed_beatmap)
 
     logger.debug("Processing %d vertices for classification", n)
 
-    for i, vertex in enumerate(compressed_beatmap.vertices):
+    for i, vertex in enumerate(compressed_beatmap):
         if i == 0:
             classification = VertexClassification.START
         elif i == n - 1:

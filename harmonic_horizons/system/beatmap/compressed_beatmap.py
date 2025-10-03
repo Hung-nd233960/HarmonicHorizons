@@ -1,66 +1,32 @@
-# pylint: disable=missing-class-docstring,missing-function-docstring, C0209
-from typing import Tuple, List
-from dataclasses import field, dataclass
+# harmonic_horizons/system/beatmap/compressed_beatmap.py
+# pylint: disable=missing-class-docstring,missing-function-docstring, missing-module-docstring
+from dataclasses import dataclass
 import logging
+from harmonic_horizons.system.beatmap.vertices import InitialVertex
 from harmonic_horizons.system.exceptions import (
-    InvalidAltitudeError,
     InvalidBeatIndexError,
     NoneVerticesError,
     InvalidBeatmapError,
 )
+from harmonic_horizons.system.beatmap.basic_beatmap import BasicBeatmap
 
 # Configure logger for this module
 logger = logging.getLogger(__name__)
 
 
-@dataclass
-class InitialVertex:
-    """
-    A single beat vertex, defining one point in the beatmap.
-    Attributes:
-        beat_index (int): The beat index of the vertex (>=0).
-        altitude (float): The normalized altitude, between 0.0 and 1.0.
-
-    """
-
-    beat_index: int
-    altitude: float
-
-    def __post_init__(self) -> None:
-        logger.debug(
-            "Creating InitialVertex: beat_index=%s, altitude=%s",
-            self.beat_index,
-            self.altitude,
-        )
-
-        if not 0.0 <= self.altitude <= 1.0:
-            logger.error(
-                "Invalid altitude %s for beat index %s", self.altitude, self.beat_index
-            )
-            raise InvalidAltitudeError("Altitude must be between 0.0 and 1.0.")
-        if self.beat_index < 0:
-            logger.error("Invalid beat index %s", self.beat_index)
-            raise InvalidBeatIndexError("Beat index must be non-negative.")
-
-        logger.debug("InitialVertex created successfully: %s", self)
-
-
 @dataclass(frozen=True)
-class CompressedBeatMap:
+class CompressedBeatMap(BasicBeatmap[InitialVertex]):
     """A collection of vertices defining a compressed beatmap.
     Attributes:
-        vertices (Tuple[vertex, ...]): A tuple of vertex instances.
+        vertices (Tuple[InitialVertex, ...]): A tuple of vertex instances.
+        beat_indices (Tuple[int, ...]): A tuple of beat indices extracted from vertices.
+        altitudes (Tuple[float, ...]): A tuple of altitudes extracted from vertices.
+        validate (bool): Whether to validate the beatmap upon initialization.
     WARNING: The vertices here are turning points only and initial/final vertices.
     """
 
-    vertices: Tuple[InitialVertex, ...]
-    beat_indices: Tuple[int, ...] = field(init=False)
-    altitudes: Tuple[float, ...] = field(init=False)
-
     def __post_init__(self) -> None:
-        logger.info(
-            "Initializing CompressedBeatMap with %d vertices", len(self.vertices)
-        )
+        logger.info("Initializing CompressedBeatMap with %d vertices", len(self))
 
         sorted_vertices = tuple(sorted(self.vertices, key=lambda v: v.beat_index))
         logger.debug(
@@ -84,16 +50,14 @@ class CompressedBeatMap:
         if not self.vertices:
             logger.error("No vertices provided to beatmap")
             raise NoneVerticesError("BeatMap must contain at least four vertices.")
-        if len(self.vertices) < 4:
-            logger.error(
-                "Insufficient vertices: %d, minimum required: 4", len(self.vertices)
-            )
+        if len(self) < 4:
+            logger.error("Insufficient vertices: %d, minimum required: 4", len(self))
             raise InvalidBeatIndexError("At least 4 vertices are required.")
         logger.debug("Vertex count validation passed")
 
         # Duplicate beat index validation
         unique_beat_indices = set(self.beat_indices)
-        if len(unique_beat_indices) != len(self.beat_indices):
+        if len(unique_beat_indices) != len(self):
             duplicates = [
                 x for x in self.beat_indices if self.beat_indices.count(x) > 1
             ]
@@ -102,8 +66,8 @@ class CompressedBeatMap:
         logger.debug("Duplicate beat index validation passed")
 
         # Even vertex count validation
-        if len(self.vertices) % 2 != 0:
-            logger.error("Odd number of vertices: %d, must be even", len(self.vertices))
+        if len(self) % 2 != 0:
+            logger.error("Odd number of vertices: %d, must be even", len(self))
             raise InvalidBeatIndexError("Number of vertices must be even.")
         logger.debug("Even vertex count validation passed")
 
@@ -138,16 +102,7 @@ class CompressedBeatMap:
                 self.beat_indices[i + 2],
             )
 
-            logger.debug(
-                "Checking pattern at vertices %d-%d-%d: altitudes (%s, %s, %s)",
-                i,
-                i + 1,
-                i + 2,
-                a,
-                b,
-                c,
-            )
-
+            # Only ban triple flats
             if a == b == c:
                 logger.error(
                     "Redundant vertices at beats %d, %d, %d: three consecutive vertices have the same altitude %s",
@@ -157,58 +112,13 @@ class CompressedBeatMap:
                     a,
                 )
                 raise InvalidBeatmapError(
-                    "Redundant vertices at beats %d, %d, %d: "
+                    f"Redundant vertices at beats {beat_a}, {beat_b}, {beat_c}: "
                     "three consecutive vertices have the same altitude."
-                    % (beat_a, beat_b, beat_c)
-                )
-            if (a < b < c) or (a > b > c):
-                logger.error(
-                    "Monotonic slope at beats %d, %d, %d: altitudes (%s, %s, %s)",
-                    beat_a,
-                    beat_b,
-                    beat_c,
-                    a,
-                    b,
-                    c,
-                )
-                raise InvalidBeatmapError(
-                    "Redundant vertices at beats %d, %d, %d: "
-                    "three consecutive vertices form a monotonic slope."
-                    % (beat_a, beat_b, beat_c)
-                )
-            if (a < b > c) or (a > b < c):
-                logger.error(
-                    "Invalid pattern at beats %d, %d, %d: altitudes (%s, %s, %s) - two consecutive slopes in opposite directions",
-                    beat_a,
-                    beat_b,
-                    beat_c,
-                    a,
-                    b,
-                    c,
-                )
-                raise InvalidBeatmapError(
-                    "Invalid vertices at beats %d, %d, %d: "
-                    "two consecutive slopes in opposite directions."
-                    % (beat_a, beat_b, beat_c)
                 )
 
         logger.debug("Vertex pattern validation passed")
         logger.info("CompressedBeatMap validation completed successfully")
         logger.info(
             "CompressedBeatMap initialized successfully with %d vertices",
-            self.num_vertices,
+            len(self),
         )
-
-    @property
-    def num_vertices(self) -> int:
-        """Number of vertices in the beatmap."""
-        return len(self.vertices)
-
-    @classmethod
-    def from_list(cls, vertices: List[InitialVertex]) -> "CompressedBeatMap":
-        """Convenience constructor from a list of vertices."""
-        logger.info(
-            "Creating CompressedBeatMap from list of %d vertices", len(vertices)
-        )
-        logger.debug("Vertex beat indices: %s", [v.beat_index for v in vertices])
-        return cls(tuple(vertices))
